@@ -232,6 +232,10 @@ func (r *PhysicalHostReconciler) powerOnForOnboarding(ctx context.Context, pass 
 		return r.failOnboarding(ctx, pass, fmt.Sprintf("Cannot set a one-time PXE boot: %v", err))
 	}
 	if err := r.powerOnForRun(ctx, pass); err != nil {
+		// The BMC may have acted despite the error, and the boot override is set.
+		if offErr := r.powerOffAfterRun(ctx, pass); offErr != nil {
+			logger.Info("Could not force the host off after a failed power-on; continuing", "err", offErr.Error())
+		}
 		return r.failOnboarding(ctx, pass, err.Error())
 	}
 	now := metav1.Now()

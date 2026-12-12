@@ -379,6 +379,13 @@ var _ = Describe("Purpose-scoped callback credentials", func() {
 			Expect(err).To(MatchError(errNotOnboarding))
 		})
 
+		It("removes a second report once the run has applied one", func() {
+			signed := accepted(host)
+			signed.Status.Inspection.Phase = infrav1.InspectionPhaseComplete
+			Expect(r.verifyInspectionResult(ctx, ctrl.Log, signed, digest)).To(Equal(callbackRejected))
+			Expect(signed.Annotations).NotTo(HaveKey(InspectionResultAnnotation))
+		})
+
 		It("removes a report signed for another run", func() {
 			signed := accepted(host)
 			signed.Status.Inspection.RunID = "run-2"

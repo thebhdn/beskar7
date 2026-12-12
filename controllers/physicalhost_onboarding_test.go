@@ -439,6 +439,19 @@ var _ = Describe("Onboarding an unclaimed PhysicalHost (spec.inspection)", func(
 		Expect(runCredentials(key).tokenValid(time.Now())).To(BeFalse())
 	})
 
+	It("clears the boot override and forces the host off when the BMC errors on the power-on", func() {
+		bmc.PowerState = schemas.OnPowerState
+		bmc.ShouldFail["Reset"] = errors.New("reset accepted, then the BMC answered 500")
+		r := newReconciler()
+		key := pendingHost(r, "power-on-refused")
+
+		host := reconcileUntil(r, key, inState(infrav1.StateAvailable))
+		Expect(host.OnboardingPhase()).To(Equal(infrav1.InspectionPhaseFailed))
+		Expect(bmc.ClearBootSourceOverrideCalled).To(BeTrue())
+		Expect(bmc.ForcePowerOffCalled).To(BeTrue())
+		Expect(bmc.PowerState).To(Equal(schemas.OffPowerState))
+	})
+
 	It("ends a run whose spec.inspection was removed", func() {
 		r := newReconciler()
 		key := bootedHost(r, "removed")
@@ -466,6 +479,22 @@ var _ = Describe("Onboarding an unclaimed PhysicalHost (spec.inspection)", func(
 		host = getPhysicalHost(key)
 		Expect(host.Status.State).To(Equal(infrav1.StateOnboarding), "the host is forced off before it is Available")
 		Expect(host.OnboardingPhase()).To(Equal(infrav1.InspectionPhaseComplete))
+
+		By("refusing a second report signed with the run's token while the BMC is still down")
+		second := `{"manufacturer":"Second"}`
+		Expect(k8sClient.Create(ctx, &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "second", Namespace: key.Namespace},
+			Data:       map[string]string{inspectionResultDataKey: second},
+		})).To(Succeed())
+		binder, err := newCallbackBinder(host, runCredentials(key))
+		Expect(err).NotTo(HaveOccurred())
+		signed := host.DeepCopy()
+		binder.setAnnotation(signed, InspectionResultAnnotation, "second", contentDigest(second))
+		Expect(k8sClient.Patch(ctx, signed, client.MergeFrom(host))).To(Succeed())
+		reconcile(r, key)
+		host = getPhysicalHost(key)
+		Expect(host.Status.InspectionReport.Manufacturer).To(Equal("Acme"))
+		Expect(host.Annotations).NotTo(HaveKey(InspectionResultAnnotation))
 
 		r.RedfishClientFactory = fixedBMC(bmc)
 		host = reconcileUntil(r, key, inState(infrav1.StateAvailable))

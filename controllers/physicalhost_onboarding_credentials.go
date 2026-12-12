@@ -44,6 +44,9 @@ const inspectReportGrace = 2 * time.Minute
 // errInspectReportTooLate is why a report is refused once inspectReportGrace has passed.
 var errInspectReportTooLate = errors.New("the onboarding run's token expired too long ago")
 
+// errInspectRunComplete is why a report is refused once the run's report has been applied.
+var errInspectRunComplete = errors.New("the onboarding run has applied its report already")
+
 // inspectReportTooLate reports whether a report signed with creds comes too late; an unknown expiry counts as too late.
 func inspectReportTooLate(creds bootstrapCredentials, now time.Time) bool {
 	return !now.Before(creds.tokenExpiresAt.Add(inspectReportGrace))

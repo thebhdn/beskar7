@@ -446,7 +446,12 @@ func (r *PhysicalHostReconciler) verifyInspectionResult(ctx context.Context, log
 		return verifyCallbackAnnotation(ctx, r.bindingClaims(), logger, host, InspectionResultAnnotation, digest)
 	}
 	creds, err := inspectRunCredentials(ctx, r.bindingReader(), host)
-	if err == nil && inspectReportTooLate(creds, time.Now()) {
+	switch {
+	case err != nil:
+	case host.OnboardingPhase() == infrav1.InspectionPhaseComplete:
+		// One report per run: until the BMC lets the run close, its credentials are still in the Secret.
+		err = errInspectRunComplete
+	case inspectReportTooLate(creds, time.Now()):
 		err = errInspectReportTooLate
 	}
 	return checkCallbackAnnotation(callbackCheck{
